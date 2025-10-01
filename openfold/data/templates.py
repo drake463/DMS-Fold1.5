@@ -119,7 +119,8 @@ def _get_pdb_id_and_chain(hit: parsers.TemplateHit) -> Tuple[str, str]:
 
 
 def _is_after_cutoff(
-    pdb_id: str,
+    #pdb_id: str, ZD
+    pdb_id: Optional[str],
     release_dates: Mapping[str, datetime.datetime],
     release_date_cutoff: Optional[datetime.datetime],
 ) -> bool:
@@ -133,6 +134,8 @@ def _is_after_cutoff(
     Returns:
         True if the template release date is after the cutoff, False otherwise.
     """
+    if pdb_id is None:
+        return False
     pdb_id_upper = pdb_id.upper()
     if release_date_cutoff is None:
         raise ValueError("The release_date_cutoff must not be None.")
@@ -163,19 +166,23 @@ def _replace_obsolete_references(obsolete_mapping) -> Mapping[str, str]:
 
     return obsolete_new
 
-def _parse_obsolete(obsolete_file_path: str) -> Mapping[str, str]:
+def _parse_obsolete(obsolete_file_path: str) -> Mapping[str, Optional[str]]:
     """Parses the data file from PDB that lists which PDB ids are obsolete."""
     with open(obsolete_file_path) as f:
         result = {}
         for line in f:
             line = line.strip()
             # We skip obsolete entries that don't contain a mapping to a new entry.
-            if line.startswith("OBSLTE") and len(line) > 30:
+            if line.startswith("OBSLTE"):
+                if len(line) > 30:
                 # Format:    Date      From     To
                 # 'OBSLTE    31-JUL-94 116L     216L'
-                from_id = line[20:24].lower()
-                to_id = line[29:33].lower()
-                result[from_id] = to_id
+                    from_id = line[20:24].lower()
+                    to_id = line[29:33].lower()
+                    result[from_id] = to_id
+                elif len(line) == 24:
+                    from_id = line[20:24].lower()
+                    result[from_id] = None
         return _replace_obsolete_references(result)
 
 
@@ -782,7 +789,7 @@ def _prefilter_hit(
     hit: parsers.TemplateHit,
     max_template_date: datetime.datetime,
     release_dates: Mapping[str, datetime.datetime],
-    obsolete_pdbs: Mapping[str, str],
+    obsolete_pdbs: Mapping[str, Optional[str]],
     strict_error_check: bool = False,
 ):
     # Fail hard if we can't get the PDB ID and chain name from the hit.
@@ -837,6 +844,10 @@ def _process_single_hit(
     """Tries to extract template features from a single HHSearch hit."""
     # Fail hard if we can't get the PDB ID and chain name from the hit.
     hit_pdb_code, hit_chain_id = _get_pdb_id_and_chain(hit)
+
+    if hit_pdb_code in obsolete_pdbs and obsolete_pdbs[hit_pdb_code] is None:
+        return SingleHitResult(
+            features=None,error=None,warning=f'Hit {hit_pdb_code} is obsolete.')
 
     if hit_pdb_code not in release_dates:
         if hit_pdb_code in obsolete_pdbs:

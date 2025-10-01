@@ -42,6 +42,7 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
                  alignment_index: Optional[Any] = None,
                  _output_raw: bool = False,
                  _structure_index: Optional[Any] = None,
+                 dms_dir: Optional[str] = None,
                  ):
         """
             Args:
@@ -100,6 +101,7 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
         self.alignment_index = alignment_index
         self._output_raw = _output_raw
         self._structure_index = _structure_index
+        self.dms_dir = dms_dir
 
         self.supported_exts = [".cif", ".core", ".pdb"]
 
@@ -114,7 +116,8 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
             )
 
         if alignment_index is not None:
-            self._chain_ids = list(alignment_index.keys())
+            self._chain_ids = list(filename.split('.')[0] for filename in os.listdir(data_dir))
+            #self._chain_ids = list(alignment_index.keys()) ZD
         else:
             self._chain_ids = list(os.listdir(alignment_dir))
 
@@ -152,6 +155,13 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
         self._chain_id_to_idx_dict = {
             chain: i for i, chain in enumerate(self._chain_ids)
         }
+        if self.dms_dir is None:
+            self.dmss = {}
+        else:
+            self.dmss = {
+                self._chain_id_to_idx_dict[os.path.splitext(name)[0][:6]] : torch.load(self.dms_dir + name)
+                for name in os.listdir(self.dms_dir) if os.path.splitext(name)[0][:6] in self._chain_id_to_idx_dict
+            }
 
         # If it's running template search for a monomer, then use hhsearch
         # as demonstrated in AlphaFold's run_alphafold.py code
@@ -221,7 +231,8 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
                 file_id, = spl
                 chain_id = None
 
-            path = os.path.join(self.data_dir, file_id)
+            #path = os.path.join(self.data_dir, file_id) ZD
+            path = os.path.join(self.data_dir, name)
             if self._structure_index is not None:
                 structure_index_entry = self._structure_index[name]
                 assert (len(structure_index_entry["files"]) == 1)
@@ -273,6 +284,9 @@ class OpenFoldSingleDataset(torch.utils.data.Dataset):
 
         if self._output_raw:
             return data
+
+        dms = self.dmss[self._chain_id_to_idx_dict[name]]
+        data['dms'] = dms
 
         feats = self.feature_pipeline.process_features(
             data, self.mode
@@ -953,6 +967,7 @@ class OpenFoldDataModule(pl.LightningDataModule):
                 chain_data_cache_path=self.train_chain_data_cache_path,
                 alignment_dir=self.train_alignment_dir,
                 filter_path=self.train_filter_path,
+                dms_dir = '/u/scratch/z/zdrake/dmsfold_training/train_tensors/',
                 max_template_hits=self.config.train.max_template_hits,
                 shuffle_top_k_prefiltered=self.config.train.shuffle_top_k_prefiltered,
                 treat_pdb_as_distillation=False,
@@ -1002,8 +1017,10 @@ class OpenFoldDataModule(pl.LightningDataModule):
                     data_dir=self.val_data_dir,
                     alignment_dir=self.val_alignment_dir,
                     filter_path=None,
+                    dms_dir='/u/scratch/z/zdrake/dmsfold_training/val_tensors/',
                     max_template_hits=self.config.eval.max_template_hits,
                     mode="eval",
+                    alignment_index=self.alignment_index, # ZD
                 )
             else:
                 self.eval_dataset = None

@@ -1,40 +1,51 @@
-name: openfold-env 
+name: openfold-env
 channels:
+  - pytorch
+  - nvidia
   - conda-forge
   - bioconda
-  - pytorch
-  - nvidia 
+channel_priority: strict
+
 dependencies:
-  - cuda
-  - gcc=12.4
+  # core
   - python=3.10
-  - setuptools=59.5.0
   - pip
-  - openmm
-  - pdbfixer
-  - pytorch-lightning
-  - biopython
   - numpy
   - pandas
-  - PyYAML
-  - requests
   - scipy
+  - pyyaml
+  - requests
   - tqdm
   - typing-extensions
-  - wandb
-  - modelcif==0.7
-  - awscli
-  - ml-collections
-  - aria2
   - mkl
-  - git
+
+  # torch + cuda (GPU)
+  - pytorch::pytorch=2.5.*
+  - pytorch::pytorch-cuda=12.4
+
+  # bio / tools
   - bioconda::hmmer
   - bioconda::hhsuite
-  - bioconda::kalign2
-  - pytorch::pytorch=2.5
-  - pytorch::pytorch-cuda=12.4
+  - bioconda::kalign2     # (not kalign2)
+
+  # science pkgs
+  - openmm
+  - pdbfixer
+  - biopython
+
+  # training/logging
+  - lightning            # replaces/modern alias for pytorch-lightning
+  - wandb
+  - ml-collections
+  - awscli
+  - aria2
+  - git
+
+  # keep conda-only pins minimal; avoid pinning setuptools/gcc unless necessary
+
   - pip:
+      - modelcif==0.7
       - deepspeed==0.14.5
       - dm-tree==0.1.6
       - git+https://github.com/NVIDIA/dllogger.git
-      - flash-attn 
+      - flash-attn
